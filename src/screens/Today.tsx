@@ -1,0 +1,194 @@
+import { useState } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { db, setTick } from '../db.ts'
+import type { Plan, Row } from '../plan/schema.ts'
+import { longDate, toClock, type Now } from '../lib/time.ts'
+import {
+  amount, buildToday, eatingWindow, WATER_ML, waterGlasses, type MealEntry, type SessionEntry,
+} from '../lib/today.ts'
+import { GlucoseCheck } from './GlucoseCheck.tsx'
+
+export function Today({ plan, now }: { plan: Plan; now: Now }) {
+  // The sugar check is closed (null) or open with a context already chosen ('' for none)
+  const [check, setCheck] = useState<string | null>(null)
+  const rows = useLiveQuery(() => db.doneTicks.where('date').equals(now.date).toArray(), [now.date])
+  const last = useLiveQuery(
+    async () => (await db.log.where('date').equals(now.date).toArray()).filter((e) => e.type === 'Glucose').at(-1),
+    [now.date],
+  )
+  const ticks = new Map(rows?.map((t) => [t.key, t.value]))
+  const isDone = (key: string) => ticks.has(key)
+  const toggle = (key: string) => setTick(now.date, key, ticks.has(key) ? 0 : 1)
+
+  const today = buildToday(plan, now)
+  const eating = eatingWindow(plan, now.minutes)
+  const glasses = waterGlasses(plan)
+  const drunk = ticks.get('water') ?? 0
+
+  return (
+    <>
+      <section className="card">
+        <div className="row">
+          <h2>{longDate(now.date)}</h2>
+          <span className={today.training ? 'tag strong' : 'tag'}>{today.dayType}</span>
+        </div>
+        <p className="window">{eating.text}</p>
+        <div className={eating.open ? 'bar open' : 'bar'}><div style={{ width: `${eating.progress * 100}%` }} /></div>
+      </section>
+
+      <section className="card">
+        <div className="row">
+          <h2>Water</h2>
+          <span>{drunk} of {glasses}, {drunk * WATER_ML} ml</span>
+        </div>
+        <div className="water">
+          {Array.from({ length: glasses }, (_, i) => (
+            <button key={i} aria-label={`Glass ${i + 1}`} aria-pressed={i < drunk}
+              onClick={() => setTick(now.date, 'water', i + 1 === drunk ? i : i + 1)} />
+          ))}
+        </div>
+      </section>
+
+      <section className="card">
+        <button className="wide" onClick={() => setCheck('')}>Log sugar</button>
+        {last && <p className="small">Last today: {last.value.toFixed(1)} mmol/L at {last.time}, {last.context.toLowerCase()}</p>}
+      </section>
+
+      {today.times.map(({ time, medicines, entries }) => (
+        <section key={time ?? 'any'} className="slot">
+          <h2 className="time">{time === null ? 'Any time' : toClock(time)}</h2>
+          {medicines.map((m) => (
+            <Medicine key={m.MedID} medicine={m} taken={isDone(`med:${m.MedID}`)} onToggle={() => toggle(`med:${m.MedID}`)} />
+          ))}
+          {entries.map((e) => e.kind === 'session'
+            ? <Session key="session" entry={e} done={isDone('session')} onToggle={() => toggle('session')}
+                onCheck={() => setCheck('Before training')} />
+            : e.slot.toLowerCase() === 'gym bag'
+              ? <GymBag key={e.slot} entry={e} isDone={isDone} toggle={toggle} />
+              : <Meal key={e.slot} entry={e} done={isDone(`meal:${e.slot}`)} onToggle={() => toggle(`meal:${e.slot}`)} />)}
+        </section>
+      ))}
+
+      {check !== null && <GlucoseCheck plan={plan} context={check} onClose={() => setCheck(null)} />}
+    </>
+  )
+}
+
+function Tick({ label, name, done, onToggle }: { label: string; name: string; done: boolean; onToggle: () => void }) {
+  return (
+    <button className="tick" aria-pressed={done} aria-label={`${label}: ${name}`} onClick={onToggle}>
+      <span aria-hidden="true">{done ? '✓' : ''}</span>{label}
+    </button>
+  )
+}
+
+function Medicine({ medicine: m, taken, onToggle }: { medicine: Row<'Medications'>; taken: boolean; onToggle: () => void }) {
+  return (
+    <div className={taken ? 'card med done' : 'card med'}>
+      <div className="row">
+        <div>
+          <h3>{m.Medicine}</h3>
+          <p className="small">{[m.Dose, m.TakeWith && `with ${m.TakeWith.toLowerCase()}`].filter(Boolean).join(', ')}</p>
+        </div>
+        <Tick label="Taken" name={m.Medicine} done={taken} onToggle={onToggle} />
+      </div>
+      {m.Notes && <p className="small">{m.Notes}</p>}
+    </div>
+  )
+}
+
+function ItemText({ item: i }: { item: Row<'MealItems'> }) {
+  return (
+    <span>
+      {i.Item}
+      {i.State && <span className="muted"> ({i.State})</span>}
+      {i.ComesFrom === 'Sunday prep' && <span className="tag">from Sunday prep</span>}
+      {i.ComesFrom === 'Freezer' && <span className="tag">from the freezer</span>}
+      {i.Estimate && <span className="tag faint">estimate</span>}
+      {i.Note && <span className="small block">{i.Note}</span>}
+    </span>
+  )
+}
+
+const Notes = ({ entry }: { entry: MealEntry }) => (
+  <>{[...new Set([entry.note, entry.meal.Notes])].filter(Boolean).map((n) => <p className="small" key={n}>{n}</p>)}</>
+)
+
+function Meal({ entry, done, onToggle }: { entry: MealEntry; done: boolean; onToggle: () => void }) {
+  const { slot, meal, items } = entry
+  return (
+    <article className={done ? 'card done' : 'card'}>
+      <div className="row">
+        <div>
+          <p className="slot-name">{slot}</p>
+          <h3>{meal.Meal}</h3>
+          {meal.Optional && <span className="tag">{meal.Optional}</span>}
+        </div>
+        <Tick label="Done" name={meal.Meal} done={done} onToggle={onToggle} />
+      </div>
+      {!done && (
+        <>
+          <ul className="weigh">
+            {items.map((i) => (
+              <li key={i.Line}><b>{amount(i.WeighOut, i.Unit)}</b><ItemText item={i} /></li>
+            ))}
+          </ul>
+          <Notes entry={entry} />
+        </>
+      )}
+    </article>
+  )
+}
+
+function GymBag({ entry, isDone, toggle }: {
+  entry: MealEntry; isDone: (key: string) => boolean; toggle: (key: string) => void
+}) {
+  return (
+    <article className="card">
+      <h3>{entry.meal.Meal}</h3>
+      <Notes entry={entry} />
+      <ul className="checks">
+        {entry.items.map((i) => (
+          <li key={i.Line}>
+            <label>
+              <input type="checkbox" checked={isDone(`bag:${i.Line}`)} onChange={() => toggle(`bag:${i.Line}`)} />
+              <span><b>{amount(i.WeighOut, i.Unit)}</b> <ItemText item={i} /></span>
+            </label>
+          </li>
+        ))}
+        <li>
+          <label>
+            <input type="checkbox" checked={isDone('bag:packed')} onChange={() => toggle('bag:packed')} />
+            Everything is packed
+          </label>
+        </li>
+      </ul>
+    </article>
+  )
+}
+
+function Session({ entry: e, done, onToggle, onCheck }: {
+  entry: SessionEntry; done: boolean; onToggle: () => void; onCheck: () => void
+}) {
+  return (
+    <article className={done ? 'card done' : 'card session'}>
+      <div className="row">
+        <div>
+          <p className="slot-name">{e.training ? 'Training' : 'Movement'}</p>
+          <h3>{e.session.Session}</h3>
+        </div>
+        <Tick label="Done" name={e.session.Session} done={done} onToggle={onToggle} />
+      </div>
+      {!done && (
+        <>
+          <p>{e.session.Covers}{e.session.Minutes && <span className="muted"> · {e.session.Minutes} min</span>}</p>
+          {e.week?.finished ? <p>Re-test, then start a new block from week 4</p>
+            : e.week ? <p><b>Week {e.week.week}:</b> {e.target}</p>
+            : <p className="small">Fill in TrainingBlockStart on the workbook’s Settings sheet to see your week number.</p>}
+          {e.training && <button className="wide primary" onClick={onCheck}>Check sugar before training</button>}
+        </>
+      )}
+      {e.supperRule && <p className="small">{e.supperRule}</p>}
+    </article>
+  )
+}

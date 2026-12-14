@@ -1,0 +1,26 @@
+# Personal data: never commit
+private/
+*.xlsx
+*.xls
+*.xlsm
+*.csv
+!sample-data/*.xlsx
+# Excel lock files
+~$*
+# Backups exported from the app
+*backup*.json
+
+# Build and tools
+node_modules/
+dist/
+dev-dist/
+coverage/
+*.log
+.env*
+.claude/settings.local.json
+.DS_Store
+Thumbs.db
+
+# Personal setup notes (contain private links)
+START-HERE.md
+*.ics
