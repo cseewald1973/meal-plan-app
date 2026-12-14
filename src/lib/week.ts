@@ -10,7 +10,7 @@ export interface WeekChanges {
 
 export const slotKey = (day: string, slot: string) => `${day}|${slot}`
 
-const addDays = (date: string, days: number) =>
+export const addDays = (date: string, days: number) =>
   new Date(Date.parse(`${date}T00:00:00Z`) + days * 86400000).toISOString().slice(0, 10)
 
 /** The date of each day in the Monday-to-Sunday week that holds this date. */

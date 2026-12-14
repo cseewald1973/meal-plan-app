@@ -212,8 +212,28 @@ sheet('Tests', ['TestID', 'Test', 'Unit', 'When'], [
   ['WAIST', 'Waist', 'cm', 'Every 2 weeks'],
 ])
 sheet('Log', ['Date', 'Time', 'Type', 'Value', 'Unit', 'Context', 'Note'], [])
-// Hand-checked totals are added here when the shopping list is built.
-sheet('ShoppingAuto', ['FoodID', 'Food', 'FoodGroup', 'GroupOrder', 'ShopAs', 'Unit', 'NeedThisWeek', 'PackSize', 'PackLabel', 'PacksToBuy', 'KeepInStock', 'Optional', 'Action'], [])
+// Worked out by hand from the rows above, not by the app's code, so that the tests compare two
+// separate answers. The sums are in the comments. Only the columns that get compared are filled in.
+sheet('ShoppingAuto', ['FoodID', 'NeedThisWeek', 'Action'], [
+  ['EGG', 6, 'Buy 1 x tray of 6'], // 3 breakfasts x 2
+  ['CHICKEN', 1, 'Buy 1'], // 1 batch of roast chicken
+  ['FISH', 600, 'Buy 2 x 400 g pack'], // 3 suppers x 200
+  ['FANCY-FISH', 1, 'Buy 1'], // Wednesday lunch
+  ['BEANS', 800, 'Check you have 800 g (if not, buy 4 x tin (240 g drained))'], // 4 suppers x 200, 0 batches of stew
+  ['MILK', 1300, 'Buy 2 x 1 litre carton'], // 4 breakfasts x 200, and 500 for tea
+  ['YOGHURT', 700, 'Buy 2 x 500 g tub'], // 3 snacks x 100 and 4 after training x 100
+  ['OATS', 200, 'Check you have 200 g (if not, buy 1 x 1 kg bag)'], // 4 breakfasts x 50
+  ['BREAD', 240, 'Buy 1 x loaf'], // 3 breakfasts x 80
+  ['POTATO', 960, 'Buy 1 x 1 kg bag'], // 6 lunches x 160
+  ['APPLE', 4, 'Buy 4'], // 4 snacks
+  ['BANANA', 4, 'Buy 4'], // 4 training days
+  ['CARROT', 21, 'Buy 21'], // 6 lunches x 1, fancy lunch 1, 4 stews x 2, 3 fish suppers x 2
+  ['OIL', 15, 'Check the cupboard'], // 3 suppers x 5
+  ['NUTS', 100, 'Check you have 100 g (if not, buy 1 x 100 g bag)'], // 4 gym bags x 25
+  ['CINNAMON', 2, 'Check the cupboard'], // 4 breakfasts x 0.5
+  ['BISCUIT', 7, 'Check you have 7 (if not, buy 1 x pack of 10)'], // 7 treats
+  ['FAST-SUGAR', 0, 'Keep some in stock'], // BuyQty is 0, but always kept in stock
+])
 sheet('ShoppingMaster', ['FoodGroup', 'Item', 'Quantity', 'UsedIn', 'Optional'], [])
 
 const wb = XLSX.utils.book_new()

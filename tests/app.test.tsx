@@ -18,7 +18,8 @@ beforeAll(() => {
   // Newer browsers return a promise here, which once crashed the app when a meal opened.
   window.scrollTo = (() => Promise.resolve()) as unknown as typeof window.scrollTo
 })
-beforeEach(() => Promise.all([db.plan.clear(), db.doneTicks.clear(), db.log.clear(), db.weekOverrides.clear()]))
+beforeEach(() => Promise.all([db.plan.clear(), db.doneTicks.clear(), db.log.clear(), db.weekOverrides.clear(),
+  db.shopping.clear(), db.ownItems.clear()]))
 afterEach(cleanup)
 
 it('keeps the last good plan when a new file has problems', async () => {
@@ -103,4 +104,58 @@ it('opens a meal from Today and goes back', async () => {
   screen.getByText('60 kcal')
   fireEvent.click(screen.getByRole('button', { name: /Back/ }))
   await waitFor(() => expect(screen.queryByText('60 kcal')).toBeNull())
+})
+
+async function openShop() {
+  render(<App />)
+  await screen.findByText('Sample tablet')
+  fireEvent.click(screen.getByRole('button', { name: 'Shop' }))
+  await screen.findByText('Need 6. Buy 1 x tray of 6')
+}
+
+it('ticks, edits and clears the shopping list, and remembers it', async () => {
+  await importPlan(asFile(sampleBytes()))
+  await openShop()
+  screen.getByText('0 of 19')
+  fireEvent.click(screen.getByRole('checkbox', { name: /^Bread/ }))
+  await screen.findByText('1 of 19')
+
+  fireEvent.click(screen.getByRole('button', { name: 'Details: Carrots' }))
+  screen.getByText('Sample fancy fish lunch (Wed)')
+  fireEvent.change(screen.getByLabelText('Amount needed'), { target: { value: '30' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await screen.findByText('Buy 30')
+
+  cleanup()
+  await openShop()
+  screen.getByText('1 of 19')
+  screen.getByText('Buy 30')
+  fireEvent.click(screen.getByRole('button', { name: 'Clear ticked (1)' }))
+  await screen.findByText('0 of 18')
+  fireEvent.click(screen.getByRole('button', { name: 'Put back Bread' }))
+  await screen.findByText('0 of 19')
+})
+
+it('starts a new week with every-week items only, and can go back', async () => {
+  await importPlan(asFile(sampleBytes()))
+  await openShop()
+  const add = (name: string, every: boolean) => {
+    fireEvent.change(screen.getByLabelText('Item'), { target: { value: name } })
+    fireEvent.click(screen.getByLabelText(every ? 'Every week' : 'This week only'))
+    fireEvent.click(screen.getByRole('button', { name: 'Add to the list' }))
+    return screen.findByRole('checkbox', { name: new RegExp(name) })
+  }
+  fireEvent.click(screen.getByRole('button', { name: 'Add an item' }))
+  await add('Foil', false)
+  await add('Coffee filters', true)
+  fireEvent.click(screen.getByRole('checkbox', { name: /^Bread/ }))
+  await screen.findByText('1 of 21')
+
+  fireEvent.click(screen.getByRole('button', { name: 'Start a new week' }))
+  await screen.findByText('0 of 20')
+  expect(screen.queryByText('Foil')).toBeNull()
+  screen.getByText('Coffee filters')
+  fireEvent.click(screen.getByRole('button', { name: /Back to this week/ }))
+  await screen.findByText('1 of 21')
+  screen.getByText('Foil')
 })

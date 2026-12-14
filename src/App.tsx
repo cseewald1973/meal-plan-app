@@ -7,6 +7,7 @@ import { HypoHelp } from './screens/HypoHelp.tsx'
 import { LoadPlan } from './screens/LoadPlan.tsx'
 import { MealDetail, type OpenMeal } from './screens/MealDetail.tsx'
 import { Settings } from './screens/Settings.tsx'
+import { Shop } from './screens/Shop.tsx'
 import { Today } from './screens/Today.tsx'
 import { Week } from './screens/Week.tsx'
 
@@ -117,6 +118,7 @@ export function App() {
           )
           : screen === 'Today' ? <Today plan={stored.plan} changes={changes} now={now} onOpen={openMeal} />
           : screen === 'Week' ? <Week plan={stored.plan} changes={changes} week={week} date={now.date} onOpen={openMeal} />
+          : screen === 'Shop' ? <Shop plan={stored.plan} date={now.date} />
           : <p className="card">The {screen} screen comes in a later step.</p>}
       </main>
 

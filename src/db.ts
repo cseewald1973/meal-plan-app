@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable, type Table } from 'dexie'
 import type { Plan } from './plan/schema.ts'
+import { emptyShopping, type OwnItem, type ShoppingState } from './lib/shopping.ts'
 import { slotKey, type WeekChanges } from './lib/week.ts'
 
 export interface StoredPlan {
@@ -33,6 +34,8 @@ export const db = new Dexie('meal-plan') as Dexie & {
   doneTicks: Table<DoneTick, [string, string]>
   log: EntityTable<LogEntry, 'id'>
   weekOverrides: EntityTable<WeekChanges, 'week'>
+  shopping: EntityTable<ShoppingState, 'week'>
+  ownItems: EntityTable<OwnItem, 'id'>
 }
 
 db.version(1).stores({
@@ -42,6 +45,7 @@ db.version(1).stores({
 })
 
 db.version(2).stores({ weekOverrides: 'week' })
+db.version(3).stores({ shopping: 'week', ownItems: '++id' })
 
 /** Changes one week's swaps or budget switch, starting from no changes. */
 export const changeWeek = (week: string, change: (w: WeekChanges) => void) =>
@@ -56,6 +60,14 @@ export const swapMeal = (week: string, day: string, slot: string, mealId: string
   changeWeek(week, (w) => {
     if (mealId) w.swaps[slotKey(day, slot)] = mealId
     else delete w.swaps[slotKey(day, slot)]
+  })
+
+/** Changes one week's shopping list: ticks, edits, removed lines or the optional switch. */
+export const changeShopping = (week: string, change: (s: ShoppingState) => void) =>
+  db.transaction('rw', db.shopping, async () => {
+    const state = (await db.shopping.get(week)) ?? emptyShopping(week)
+    change(state)
+    await db.shopping.put(state)
   })
 
 export async function setTick(date: string, key: string, value: number) {

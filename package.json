@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "make-sample": "node scripts/make-sample.mjs"
+    "make-sample": "node scripts/make-sample.mjs",
+    "check-private": "node scripts/check-private.mjs"
   },
   "dependencies": {
     "dexie": "^4.4.7",
