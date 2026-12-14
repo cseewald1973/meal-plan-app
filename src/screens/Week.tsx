@@ -5,9 +5,12 @@ import { DAYS, longDate, type Day } from '../lib/time.ts'
 import { isTraining, swapOptions, weekDates, weekMeals, type WeekChanges } from '../lib/week.ts'
 import type { OpenMeal } from './MealDetail.tsx'
 
-interface Props { plan: Plan; changes: WeekChanges | null; week: string; date: string; onOpen: (meal: OpenMeal) => void }
+interface Props {
+  plan: Plan; changes: WeekChanges | null; week: string; date: string; onOpen: (meal: OpenMeal) => void
+  onPrep: () => void; onSwaps: () => void
+}
 
-export function Week({ plan, changes, week, date, onOpen }: Props) {
+export function Week({ plan, changes, week, date, onOpen, onPrep, onSwaps }: Props) {
   // What "Reset to plan" removed, so that it can be undone
   const [removed, setRemoved] = useState<WeekChanges | null>(null)
   const meals = weekMeals(plan, changes)
@@ -44,6 +47,10 @@ export function Week({ plan, changes, week, date, onOpen }: Props) {
           {DAYS.map((d) => (
             <button key={d} className={dates[d] === date ? 'now' : undefined} onClick={() => jump(d)}>{d}</button>
           ))}
+        </div>
+        <div className="pair">
+          <button onClick={onPrep}>Prep and freezer</button>
+          <button onClick={onSwaps}>Swaps list</button>
         </div>
       </section>
 

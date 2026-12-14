@@ -1,4 +1,5 @@
 import type { Plan, Row } from '../plan/schema.ts'
+import { prepBatches } from './prep.ts'
 import { weekMeals, type WeekChanges } from './week.ts'
 
 /** What was done to one week's list. Keys are a FoodID, or a typed item's own key. */
@@ -84,7 +85,7 @@ export function weekNeeds(plan: Plan, changes?: WeekChanges | null): Map<string,
     const recipe = plan.Recipes.find((r) => r.RecipeID === prep.RecipeID)
     for (const i of plan.RecipeIngredients) {
       if (i.RecipeID === prep.RecipeID && i.Kind === 'Food') {
-        add(i.FoodID, i.BuyQty * prep.Batches, `${prep.Day} prep: ${recipe?.Recipe ?? prep.RecipeID}`)
+        add(i.FoodID, i.BuyQty * prepBatches(prep, changes), `${prep.Day} prep: ${recipe?.Recipe ?? prep.RecipeID}`)
       }
     }
   }

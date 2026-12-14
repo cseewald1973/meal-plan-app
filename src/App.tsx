@@ -6,12 +6,16 @@ import { isoWeek } from './lib/week.ts'
 import { HypoHelp } from './screens/HypoHelp.tsx'
 import { LoadPlan } from './screens/LoadPlan.tsx'
 import { MealDetail, type OpenMeal } from './screens/MealDetail.tsx'
+import { Prep } from './screens/Prep.tsx'
 import { Settings } from './screens/Settings.tsx'
 import { Shop } from './screens/Shop.tsx'
+import { Swaps } from './screens/Swaps.tsx'
 import { Today } from './screens/Today.tsx'
 import { Week } from './screens/Week.tsx'
 
 const TABS = ['Today', 'Week', 'Shop', 'Train', 'Log'] as const
+/** A page over the tabs: an open meal, or one of the screens reached from Today and Week */
+type Page = OpenMeal | 'prep' | 'swaps'
 type Screen = (typeof TABS)[number] | 'Settings'
 
 const ICONS: Record<Screen, string> = {
@@ -45,14 +49,14 @@ function useNow() {
 }
 
 /**
- * The open meal, kept in the browser history so that the phone's back button closes it.
+ * The open page, kept in the browser history so that the phone's back button closes it.
  * Closing returns to the same place on the screen behind it.
  */
-function useOpenMeal() {
-  const [open, setOpen] = useState<OpenMeal | null>(null)
+function usePage() {
+  const [open, setOpen] = useState<Page | null>(null)
   const scroll = useRef(0)
   useEffect(() => {
-    if (history.state?.meal) history.replaceState(null, '') // left over from before a reload
+    if (history.state?.page) history.replaceState(null, '') // left over from before a reload
     const onPop = () => setOpen(null)
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
@@ -62,12 +66,12 @@ function useOpenMeal() {
   }, [open])
   return {
     open,
-    openMeal: (meal: OpenMeal) => {
+    openPage: (page: Page) => {
       scroll.current = window.scrollY
-      history.pushState({ meal: true }, '')
-      setOpen(meal)
+      history.pushState({ page: true }, '')
+      setOpen(page)
     },
-    closeMeal: () => {
+    closePage: () => {
       scroll.current = 0
       setOpen(null)
       history.back()
@@ -83,10 +87,11 @@ export function App() {
   // undefined while the database opens, null when no plan has been loaded yet
   const stored = useLiveQuery(async () => (await db.plan.get('current')) ?? null)
   const changes = useLiveQuery(async () => (await db.weekOverrides.get(week)) ?? null, [week])
-  const { open, openMeal, closeMeal } = useOpenMeal()
+  const { open, openPage, closePage } = usePage()
+  const back = () => history.back()
 
   const go = (to: Screen) => {
-    if (open) closeMeal()
+    if (open) closePage()
     setScreen(to)
     window.scrollTo(0, 0)
   }
@@ -94,15 +99,16 @@ export function App() {
   return (
     <>
       <header className="top">
-        <h1>{open ? 'Meal' : screen}</h1>
+        <h1>{open === 'prep' ? 'Prep and freezer' : open === 'swaps' ? 'Swaps' : open ? 'Meal' : screen}</h1>
         <button className="hypo" onClick={() => setHypo(true)}>Hypo help</button>
         <button className="icon" aria-label="Settings" onClick={() => go('Settings')}><Icon name="Settings" /></button>
       </header>
 
       {open && stored && (
         <main>
-          <MealDetail plan={stored.plan} changes={changes ?? null} week={week} date={now.date} open={open}
-            onBack={() => history.back()} />
+          {open === 'prep' ? <Prep plan={stored.plan} changes={changes ?? null} week={week} date={now.date} onBack={back} />
+            : open === 'swaps' ? <Swaps plan={stored.plan} onBack={back} />
+            : <MealDetail plan={stored.plan} changes={changes ?? null} week={week} date={now.date} open={open} onBack={back} />}
         </main>
       )}
       {/* Stays in place behind an open meal, so going back is instant. */}
@@ -116,8 +122,9 @@ export function App() {
               <LoadPlan hasPlan={false} />
             </section>
           )
-          : screen === 'Today' ? <Today plan={stored.plan} changes={changes} now={now} onOpen={openMeal} />
-          : screen === 'Week' ? <Week plan={stored.plan} changes={changes} week={week} date={now.date} onOpen={openMeal} />
+          : screen === 'Today' ? <Today plan={stored.plan} changes={changes} now={now} onOpen={openPage} onPrep={() => openPage('prep')} />
+          : screen === 'Week' ? <Week plan={stored.plan} changes={changes} week={week} date={now.date} onOpen={openPage}
+              onPrep={() => openPage('prep')} onSwaps={() => openPage('swaps')} />
           : screen === 'Shop' ? <Shop plan={stored.plan} date={now.date} />
           : <p className="card">The {screen} screen comes in a later step.</p>}
       </main>

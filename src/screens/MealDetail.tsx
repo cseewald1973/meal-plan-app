@@ -1,11 +1,16 @@
 import { useState } from 'react'
-import { swapMeal } from '../db.ts'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { db, swapMeal } from '../db.ts'
 import type { Plan, Row } from '../plan/schema.ts'
 import { longDate, type Day } from '../lib/time.ts'
 import { amount } from '../lib/today.ts'
 import {
   groupItems, mealRecipes, methodSteps, swapOptions, weekDates, weekMeals, type SwapOption, type WeekChanges,
 } from '../lib/week.ts'
+import { canSwap } from '../lib/exchange.ts'
+import { freezerUse } from '../lib/prep.ts'
+import { portionsText } from './Prep.tsx'
+import { SwapThis } from './Swaps.tsx'
 import { ItemText, Notes } from './parts.tsx'
 
 export interface OpenMeal { day: Day; slot: string; swapping: boolean }
@@ -14,10 +19,19 @@ interface Props { plan: Plan; changes: WeekChanges | null; week: string; date: s
 
 export function MealDetail({ plan, changes, week, date, open, onBack }: Props) {
   const [swapping, setSwapping] = useState(open.swapping)
+  const [line, setLine] = useState<Row<'MealItems'> | null>(null)
+  const freezer = useLiveQuery(() => db.freezer.toArray())
   const entry = weekMeals(plan, changes).find((m) => m.day === open.day && m.slot === open.slot)
   if (!entry) return <p className="card">This meal is no longer in the plan.</p>
 
   const { meal, planned, changed, slot } = entry
+  /** What the freezer holds for a meal, or null when the meal doesn't come from the freezer */
+  const inFreezer = (mealId: string) => {
+    const uses = freezerUse(plan, mealId)
+    if (!uses.length || !freezer) return null
+    return Math.min(...uses.map((u) => freezer.find((f) => f.recipeId === u.recipeId)?.portions ?? 0))
+  }
+  const stock = inFreezer(meal.MealID)
   const options = swapOptions(plan, entry, changes?.budget ?? false)
   const numbers = [
     ['Exchanges', meal.Exchanges],
@@ -44,6 +58,7 @@ export function MealDetail({ plan, changes, week, date, open, onBack }: Props) {
             {changed === 'budget' ? 'Budget week swap' : 'Swapped this week'}. The plan has: {planned.Meal}
           </p>
         )}
+        {stock !== null && <p className="small">In the freezer now: {portionsText(stock)}</p>}
         {numbers.length > 0 && (
           <dl>{numbers.map(([name, value]) => <div key={String(name)}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
         )}
@@ -54,7 +69,7 @@ export function MealDetail({ plan, changes, week, date, open, onBack }: Props) {
         )}
       </section>
 
-      {swapping ? <SwapList options={options} onChoose={choose} /> : (
+      {swapping ? <SwapList options={options} onChoose={choose} inFreezer={inFreezer} /> : (
         <>
           <section className="card">
             <h2>Weigh out</h2>
@@ -62,7 +77,12 @@ export function MealDetail({ plan, changes, week, date, open, onBack }: Props) {
               <div key={g.title}>
                 <h3 className="group">{g.title}</h3>
                 <ul className="weigh">
-                  {g.items.map((i) => <li key={i.Line}><b>{amount(i.WeighOut, i.Unit)}</b><ItemText item={i} /></li>)}
+                  {g.items.map((i) => (
+                    <li key={i.Line} className="with-swap">
+                      <b>{amount(i.WeighOut, i.Unit)}</b><ItemText item={i} />
+                      {canSwap(plan, i) && <button aria-label={`Swap this: ${i.Item}`} onClick={() => setLine(i)}>Swap this</button>}
+                    </li>
+                  ))}
                 </ul>
               </div>
             ))}
@@ -71,6 +91,7 @@ export function MealDetail({ plan, changes, week, date, open, onBack }: Props) {
           {mealRecipes(plan, meal).map((r) => (
             <MethodCard key={r.RecipeID} recipe={r} main={r.RecipeID === meal.RecipeID} />
           ))}
+          {line && <SwapThis key={line.Line} plan={plan} item={line} onClose={() => setLine(null)} />}
         </>
       )}
     </>
@@ -81,7 +102,9 @@ const KIND_TITLES: Record<SwapOption['kind'], string> = {
   plan: 'Back to the plan', budget: 'Budget swap', freezer: 'From the freezer', other: 'Other meals',
 }
 
-function SwapList({ options, onChoose }: { options: SwapOption[]; onChoose: (o: SwapOption) => void }) {
+function SwapList({ options, onChoose, inFreezer }: {
+  options: SwapOption[]; onChoose: (o: SwapOption) => void; inFreezer: (mealId: string) => number | null
+}) {
   const kinds = [...new Set(options.map((o) => o.kind))]
   return (
     <section className="card">
@@ -94,6 +117,7 @@ function SwapList({ options, onChoose }: { options: SwapOption[]; onChoose: (o: 
               <button key={o.meal.MealID} onClick={() => onChoose(o)}>
                 {o.meal.Meal}
                 {o.meal.Optional && <span className="tag">{o.meal.Optional}</span>}
+                {inFreezer(o.meal.MealID) !== null && <span className="small block">In the freezer now: {portionsText(inFreezer(o.meal.MealID)!)}</span>}
                 {o.meal.Exchanges && <span className="small block">{o.meal.Exchanges}</span>}
               </button>
             ))}

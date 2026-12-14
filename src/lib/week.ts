@@ -6,6 +6,8 @@ export interface WeekChanges {
   week: string
   swaps: Record<string, string>
   budget: boolean
+  /** Prep batches changed for this week, by day and recipe */
+  batches?: Record<string, number>
 }
 
 export const slotKey = (day: string, slot: string) => `${day}|${slot}`

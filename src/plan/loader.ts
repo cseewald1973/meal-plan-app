@@ -154,6 +154,7 @@ function checkLinks(sheets: Record<SheetName, Parsed[]>, problems: string[]) {
   unique('Settings', 'Key')
   unique('WeekPlan', 'Day', 'Slot')
   unique('TrainingWeek', 'Day')
+  unique('PrepPlan', 'Day', 'RecipeID')
 
   const oneOf = (sheet: SheetName, column: string, allowed: readonly string[]) => {
     for (const { row, cells } of sheets[sheet]) {

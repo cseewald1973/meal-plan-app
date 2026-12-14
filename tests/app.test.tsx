@@ -19,7 +19,7 @@ beforeAll(() => {
   window.scrollTo = (() => Promise.resolve()) as unknown as typeof window.scrollTo
 })
 beforeEach(() => Promise.all([db.plan.clear(), db.doneTicks.clear(), db.log.clear(), db.weekOverrides.clear(),
-  db.shopping.clear(), db.ownItems.clear()]))
+  db.shopping.clear(), db.ownItems.clear(), db.freezer.clear(), db.swapMatches.clear()]))
 afterEach(cleanup)
 
 it('keeps the last good plan when a new file has problems', async () => {
@@ -158,4 +158,51 @@ it('starts a new week with every-week items only, and can go back', async () => 
   fireEvent.click(screen.getByRole('button', { name: /Back to this week/ }))
   await screen.findByText('1 of 21')
   screen.getByText('Foil')
+})
+
+async function openWeek() {
+  await importPlan(asFile(sampleBytes()))
+  render(<App />)
+  await screen.findByText('Sample tablet')
+  fireEvent.click(screen.getByRole('button', { name: 'Week' }))
+}
+
+it('adds a prep batch, ticks it off and fills the freezer', async () => {
+  await openWeek()
+  fireEvent.click(screen.getByRole('button', { name: 'Prep and freezer' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'More batches of Sample bean stew' }))
+  await screen.findByText('0 of 2')
+  fireEvent.click(screen.getByRole('checkbox', { name: /^Sample bean stew/ }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Put 4 portions in the freezer' }))
+  await screen.findByText('4 portions put in the freezer')
+  expect(await db.freezer.toArray()).toEqual([{ recipeId: 'R-STEW', portions: 4 }])
+})
+
+it('shows the exchange list by group, and swaps for a meal line', async () => {
+  await openWeek()
+  fireEvent.click(screen.getByRole('button', { name: 'Swaps list' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Starch' }))
+  screen.getByText('75 g')
+  fireEvent.click(screen.getByRole('button', { name: /Back/ }))
+  await waitFor(() => expect(screen.queryByText('75 g')).toBeNull())
+
+  fireEvent.click(within(document.getElementById('day-Mon')!).getByRole('button', { name: /Lunch ?Sample/ }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Swap this: Potato' }))
+  await screen.findByText('40 g')
+  screen.getByText('64 g')
+})
+
+it('asks which food it is when the list has no match, and remembers the answer', async () => {
+  await openWeek()
+  const open = async () => {
+    fireEvent.click(within(document.getElementById('day-Mon')!).getByRole('button', { name: /Supper ?Sample/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Swap this: Beans' }))
+    return (await screen.findByLabelText('On your exchange list this is')) as HTMLSelectElement
+  }
+  const select = await open()
+  expect(select.value).toBe('')
+  fireEvent.change(select, { target: { value: 'Eggs' } })
+  await waitFor(async () => expect(await db.swapMatches.toArray()).toEqual([{ foodId: 'BEANS', food: 'Eggs' }]))
+  fireEvent.change(await screen.findByLabelText('Portion'), { target: { value: '0' } })
+  await screen.findByText('55 g')
 })

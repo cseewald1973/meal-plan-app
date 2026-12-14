@@ -136,10 +136,16 @@ sheet('ExtraItems', ['Item', 'FoodID', 'FoodGroup', 'Quantity', 'Unit', 'EveryWe
 ])
 
 sheet('Swaps', ['FoodGroup', 'Food', 'Size', 'Amount', 'Unit', 'Note'], [
-  ['Protein', 'White fish', 'Large', 120, 'g', _],
-  ['Protein', 'Eggs', 'Small', 2, 'eggs', _],
-  ['Starch', 'Potato', '1 portion', 75, 'g', 'cooked'],
+  ['Protein', 'White fish or chicken (cooked)', 'Small', 70, 'g', _],
+  ['Protein', 'White fish or chicken (cooked)', 'Large', 160, 'g', _],
+  ['Protein', 'Eggs', 'Small', '2', 'eggs', _],
+  ['Protein', 'Eggs', 'Large', '3 + 1 white', 'eggs', _],
+  ['Protein', 'Sample sausage', 'Small', 55, 'g', 'Sample note: adds fat'],
+  ['Starch', 'Potato, cooked', '1 portion', 75, 'g', _],
+  ['Starch', 'Oats, raw', '1 portion', 20, 'g', _],
+  ['Starch', 'Bread', '1 portion', 32, 'g', _],
   ['Fruit', 'Apple', '1 portion', 120, 'g', _],
+  ['Fruit', 'Banana', '1 portion', 85, 'g', _],
   ['Veg', 'Carrots', 'Unlimited', 'Any amount', _, _],
 ])
 

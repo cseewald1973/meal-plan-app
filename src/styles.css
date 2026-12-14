@@ -169,3 +169,20 @@ h4 { margin: 0; font-size: 0.95rem; }
 .shop-details { display: grid; gap: 10px; padding: 4px 0 14px 36px; }
 .amount { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin-top: 4px; }
 .removed { border-top: 1px solid var(--line); padding: 6px 0; }
+
+button:disabled { opacity: 0.4; cursor: default; }
+.weigh .with-swap { grid-template-columns: 4.4rem minmax(0, 1fr) auto; align-items: center; }
+.with-swap button { padding: 4px 10px; font-size: 0.85rem; }
+.name { font-weight: 600; }
+.stepper { flex: none; display: flex; align-items: center; }
+.stepper button { width: 44px; padding: 0; font-size: 1.3rem; }
+.stepper output { min-width: 2.2rem; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+.freeze { padding: 6px 0; }
+.stock { padding: 10px 0; display: grid; gap: 8px; }
+.stock > button { justify-self: start; }
+.plain summary { font-weight: 400; color: var(--green); }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips [aria-pressed='true'] { background: var(--green); border-color: var(--green); color: var(--on-green); font-weight: 600; }
+.exchange { padding: 10px 0; display: grid; gap: 6px; }
+.exchange dl > div { grid-template-columns: 7rem minmax(0, 1fr); }
+dialog > label { display: block; }

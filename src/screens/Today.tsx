@@ -1,19 +1,20 @@
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, setTick } from '../db.ts'
+import { db, setMealDone, setTick } from '../db.ts'
 import type { Plan, Row } from '../plan/schema.ts'
 import { longDate, toClock, type Now } from '../lib/time.ts'
 import {
   amount, buildToday, eatingWindow, WATER_ML, waterGlasses, type MealEntry, type SessionEntry,
 } from '../lib/today.ts'
+import { prepTasks } from '../lib/prep.ts'
 import type { WeekChanges } from '../lib/week.ts'
 import { GlucoseCheck } from './GlucoseCheck.tsx'
 import type { OpenMeal } from './MealDetail.tsx'
 import { ItemText, Notes } from './parts.tsx'
 
-interface Props { plan: Plan; changes: WeekChanges | null; now: Now; onOpen: (meal: OpenMeal) => void }
+interface Props { plan: Plan; changes: WeekChanges | null; now: Now; onOpen: (meal: OpenMeal) => void; onPrep: () => void }
 
-export function Today({ plan, changes, now, onOpen }: Props) {
+export function Today({ plan, changes, now, onOpen, onPrep }: Props) {
   // The sugar check is closed (null) or open with a context already chosen ('' for none)
   const [check, setCheck] = useState<string | null>(null)
   const rows = useLiveQuery(() => db.doneTicks.where('date').equals(now.date).toArray(), [now.date])
@@ -28,6 +29,7 @@ export function Today({ plan, changes, now, onOpen }: Props) {
   const today = buildToday(plan, now, changes)
   const eating = eatingWindow(plan, now.minutes)
   const glasses = waterGlasses(plan)
+  const prep = prepTasks(plan, changes).filter((t) => t.day === now.day && t.batches > 0)
   const drunk = ticks.get('water') ?? 0
 
   return (
@@ -59,6 +61,16 @@ export function Today({ plan, changes, now, onOpen }: Props) {
         {last && <p className="small">Last today: {last.value.toFixed(1)} mmol/L at {last.time}, {last.context.toLowerCase()}</p>}
       </section>
 
+      {prep.length > 0 && (
+        <section className="card session">
+          <div className="row">
+            <h2>Prep today</h2>
+            <span className="count">{prep.filter((t) => isDone(`prep:${t.recipe.RecipeID}`)).length} of {prep.length}</span>
+          </div>
+          <button className="wide primary" onClick={onPrep}>Open the prep list</button>
+        </section>
+      )}
+
       {today.times.map(({ time, medicines, entries }) => (
         <section key={time ?? 'any'} className="slot">
           <h2 className="time">{time === null ? 'Any time' : toClock(time)}</h2>
@@ -70,7 +82,7 @@ export function Today({ plan, changes, now, onOpen }: Props) {
                 onCheck={() => setCheck('Before training')} />
             : e.slot.toLowerCase() === 'gym bag'
               ? <GymBag key={e.slot} entry={e} isDone={isDone} toggle={toggle} />
-              : <Meal key={e.slot} entry={e} done={isDone(`meal:${e.slot}`)} onToggle={() => toggle(`meal:${e.slot}`)}
+              : <Meal key={e.slot} entry={e} done={isDone(`meal:${e.slot}`)} onToggle={() => setMealDone(plan, now.date, e.slot, e.meal.MealID, !isDone(`meal:${e.slot}`))}
                   onOpen={() => onOpen({ day: now.day, slot: e.slot, swapping: false })} />)}
         </section>
       ))}
