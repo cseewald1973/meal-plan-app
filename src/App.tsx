@@ -1,11 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from './db.ts'
 import { localNow } from './lib/time.ts'
+import { isoWeek } from './lib/week.ts'
 import { HypoHelp } from './screens/HypoHelp.tsx'
 import { LoadPlan } from './screens/LoadPlan.tsx'
+import { MealDetail, type OpenMeal } from './screens/MealDetail.tsx'
 import { Settings } from './screens/Settings.tsx'
 import { Today } from './screens/Today.tsx'
+import { Week } from './screens/Week.tsx'
 
 const TABS = ['Today', 'Week', 'Shop', 'Train', 'Log'] as const
 type Screen = (typeof TABS)[number] | 'Settings'
@@ -40,14 +43,49 @@ function useNow() {
   return now
 }
 
+/**
+ * The open meal, kept in the browser history so that the phone's back button closes it.
+ * Closing returns to the same place on the screen behind it.
+ */
+function useOpenMeal() {
+  const [open, setOpen] = useState<OpenMeal | null>(null)
+  const scroll = useRef(0)
+  useEffect(() => {
+    if (history.state?.meal) history.replaceState(null, '') // left over from before a reload
+    const onPop = () => setOpen(null)
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [])
+  useLayoutEffect(() => {
+    window.scrollTo(0, open ? 0 : scroll.current)
+  }, [open])
+  return {
+    open,
+    openMeal: (meal: OpenMeal) => {
+      scroll.current = window.scrollY
+      history.pushState({ meal: true }, '')
+      setOpen(meal)
+    },
+    closeMeal: () => {
+      scroll.current = 0
+      setOpen(null)
+      history.back()
+    },
+  }
+}
+
 export function App() {
   const [screen, setScreen] = useState<Screen>('Today')
   const [hypo, setHypo] = useState(false)
   const now = useNow()
+  const week = isoWeek(now.date)
   // undefined while the database opens, null when no plan has been loaded yet
   const stored = useLiveQuery(async () => (await db.plan.get('current')) ?? null)
+  const changes = useLiveQuery(async () => (await db.weekOverrides.get(week)) ?? null, [week])
+  const { open, openMeal, closeMeal } = useOpenMeal()
 
   const go = (to: Screen) => {
+    if (open) closeMeal()
     setScreen(to)
     window.scrollTo(0, 0)
   }
@@ -55,13 +93,20 @@ export function App() {
   return (
     <>
       <header className="top">
-        <h1>{screen}</h1>
+        <h1>{open ? 'Meal' : screen}</h1>
         <button className="hypo" onClick={() => setHypo(true)}>Hypo help</button>
         <button className="icon" aria-label="Settings" onClick={() => go('Settings')}><Icon name="Settings" /></button>
       </header>
 
-      <main>
-        {stored === undefined ? null
+      {open && stored && (
+        <main>
+          <MealDetail plan={stored.plan} changes={changes ?? null} week={week} date={now.date} open={open}
+            onBack={() => history.back()} />
+        </main>
+      )}
+      {/* Stays in place behind an open meal, so going back is instant. */}
+      <main hidden={open !== null}>
+        {stored === undefined || changes === undefined ? null
           : screen === 'Settings' ? <Settings stored={stored} />
           : !stored ? (
             <section className="card">
@@ -70,7 +115,8 @@ export function App() {
               <LoadPlan hasPlan={false} />
             </section>
           )
-          : screen === 'Today' ? <Today plan={stored.plan} now={now} />
+          : screen === 'Today' ? <Today plan={stored.plan} changes={changes} now={now} onOpen={openMeal} />
+          : screen === 'Week' ? <Week plan={stored.plan} changes={changes} week={week} date={now.date} onOpen={openMeal} />
           : <p className="card">The {screen} screen comes in a later step.</p>}
       </main>
 

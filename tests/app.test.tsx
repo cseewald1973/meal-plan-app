@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import 'fake-indexeddb/auto'
 import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { App } from '../src/App.tsx'
 import { db, importPlan } from '../src/db.ts'
 import { changed, sampleBytes } from './helpers.ts'
@@ -15,9 +15,10 @@ const broken = () => asFile(changed((wb) => { wb.Sheets.WeekPlan!.F2 = { t: 's',
 
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true }
-  window.scrollTo = () => {}
+  // Newer browsers return a promise here, which once crashed the app when a meal opened.
+  window.scrollTo = (() => Promise.resolve()) as unknown as typeof window.scrollTo
 })
-beforeEach(() => Promise.all([db.plan.clear(), db.doneTicks.clear(), db.log.clear()]))
+beforeEach(() => Promise.all([db.plan.clear(), db.doneTicks.clear(), db.log.clear(), db.weekOverrides.clear()]))
 afterEach(cleanup)
 
 it('keeps the last good plan when a new file has problems', async () => {
@@ -58,4 +59,48 @@ it('saves a reading and shows the matching action', async () => {
   await screen.findByText('Sample action: under 4.0 at any time.')
   await waitFor(async () =>
     expect(await db.log.toArray()).toMatchObject([{ value: 3.8, context: 'Before bed', type: 'Glucose' }]))
+})
+
+const supperRow = () => within(document.getElementById('day-Mon')!).getByText('17:00 Supper').closest('li')!
+
+it('swaps a meal for this week, remembers it, resets it and undoes the reset', async () => {
+  await importPlan(asFile(sampleBytes()))
+  render(<App />)
+  await screen.findByText('Sample tablet')
+  fireEvent.click(screen.getByRole('button', { name: 'Week' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Swap Mon Supper' }))
+  fireEvent.click(screen.getByRole('button', { name: /Sample freezer stew/ }))
+  await screen.findByText(/Swapped this week/)
+  screen.getByText('Ready-made')
+
+  cleanup()
+  render(<App />)
+  await screen.findByText('Sample tablet')
+  fireEvent.click(screen.getByRole('button', { name: 'Week' }))
+  within(supperRow()).getByText('Sample freezer stew')
+  fireEvent.click(screen.getByRole('button', { name: 'Reset to plan' }))
+  await waitFor(() => within(supperRow()).getByText('Sample bean stew'))
+  fireEvent.click(await screen.findByRole('button', { name: 'Undo' }))
+  await waitFor(() => within(supperRow()).getByText('Sample freezer stew'))
+})
+
+it('switches a budget week on and off', async () => {
+  await importPlan(asFile(sampleBytes()))
+  render(<App />)
+  await screen.findByText('Sample tablet')
+  fireEvent.click(screen.getByRole('button', { name: 'Week' }))
+  screen.getByText('Sample fancy fish lunch')
+  fireEvent.click(screen.getByRole('switch'))
+  await waitFor(() => expect(screen.queryByText('Sample fancy fish lunch')).toBeNull())
+  fireEvent.click(screen.getByRole('switch'))
+  await screen.findByText('Sample fancy fish lunch')
+})
+
+it('opens a meal from Today and goes back', async () => {
+  await importPlan(asFile(sampleBytes()))
+  render(<App />)
+  fireEvent.click(await screen.findByRole('button', { name: /^Treat/ }))
+  screen.getByText('60 kcal')
+  fireEvent.click(screen.getByRole('button', { name: /Back/ }))
+  await waitFor(() => expect(screen.queryByText('60 kcal')).toBeNull())
 })

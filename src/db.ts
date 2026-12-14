@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable, type Table } from 'dexie'
 import type { Plan } from './plan/schema.ts'
+import { slotKey, type WeekChanges } from './lib/week.ts'
 
 export interface StoredPlan {
   id: 'current'
@@ -31,6 +32,7 @@ export const db = new Dexie('meal-plan') as Dexie & {
   plan: EntityTable<StoredPlan, 'id'>
   doneTicks: Table<DoneTick, [string, string]>
   log: EntityTable<LogEntry, 'id'>
+  weekOverrides: EntityTable<WeekChanges, 'week'>
 }
 
 db.version(1).stores({
@@ -38,6 +40,23 @@ db.version(1).stores({
   doneTicks: '[date+key], date',
   log: '++id, date, type',
 })
+
+db.version(2).stores({ weekOverrides: 'week' })
+
+/** Changes one week's swaps or budget switch, starting from no changes. */
+export const changeWeek = (week: string, change: (w: WeekChanges) => void) =>
+  db.transaction('rw', db.weekOverrides, async () => {
+    const changes = (await db.weekOverrides.get(week)) ?? { week, swaps: {}, budget: false }
+    change(changes)
+    await db.weekOverrides.put(changes)
+  })
+
+/** Puts a meal in a slot for one week, or goes back to the plan when `mealId` is null. */
+export const swapMeal = (week: string, day: string, slot: string, mealId: string | null) =>
+  changeWeek(week, (w) => {
+    if (mealId) w.swaps[slotKey(day, slot)] = mealId
+    else delete w.swaps[slotKey(day, slot)]
+  })
 
 export async function setTick(date: string, key: string, value: number) {
   if (value > 0) await db.doneTicks.put({ date, key, value })

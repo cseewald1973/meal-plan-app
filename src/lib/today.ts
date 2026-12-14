@@ -1,5 +1,6 @@
 import type { Plan, Row } from '../plan/schema.ts'
 import { duration, parseDays, toClock, toMinutes, type Day, type Now } from './time.ts'
+import { isTraining, weekMeals, type WeekChanges } from './week.ts'
 
 export const setting = (plan: Plan, key: string): string | null =>
   plan.Settings.find((s) => s.Key === key)?.Value ?? null
@@ -45,6 +46,7 @@ export interface MealEntry {
   meal: Row<'Meals'>
   items: Row<'MealItems'>[]
   note: string | null
+  changed: boolean
 }
 export interface SessionEntry {
   kind: 'session'
@@ -69,18 +71,19 @@ export function trainingStart(plan: Plan, day: Day): number {
   return day === 'Sat' ? start - (Number(setting(plan, 'SaturdayStartEarlier')) || 0) : start
 }
 
-export function buildToday(plan: Plan, now: Now): TodayPlan {
-  const rows = plan.WeekPlan.filter((r) => r.Day === now.day)
-  const dayType = rows[0]?.DayType ?? ''
-  const training = dayType.toLowerCase().startsWith('training')
+export function buildToday(plan: Plan, now: Now, changes?: WeekChanges | null): TodayPlan {
+  const rows = weekMeals(plan, changes).filter((r) => r.day === now.day)
+  const dayType = rows[0]?.dayType ?? ''
+  const training = isTraining(dayType)
 
   const entries: (MealEntry | SessionEntry)[] = rows.map((r) => ({
     kind: 'meal',
-    time: toMinutes(r.Time)!,
-    slot: r.Slot,
-    meal: plan.Meals.find((m) => m.MealID === r.MealID)!,
-    items: plan.MealItems.filter((i) => i.MealID === r.MealID).sort((a, b) => a.Line - b.Line),
-    note: r.Notes,
+    time: toMinutes(r.time)!,
+    slot: r.slot,
+    meal: r.meal,
+    items: plan.MealItems.filter((i) => i.MealID === r.meal.MealID).sort((a, b) => a.Line - b.Line),
+    note: r.note,
+    changed: r.changed !== null,
   }))
 
   const session = plan.TrainingWeek.find((t) => t.Day === now.day)

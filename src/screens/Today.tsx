@@ -6,9 +6,14 @@ import { longDate, toClock, type Now } from '../lib/time.ts'
 import {
   amount, buildToday, eatingWindow, WATER_ML, waterGlasses, type MealEntry, type SessionEntry,
 } from '../lib/today.ts'
+import type { WeekChanges } from '../lib/week.ts'
 import { GlucoseCheck } from './GlucoseCheck.tsx'
+import type { OpenMeal } from './MealDetail.tsx'
+import { ItemText, Notes } from './parts.tsx'
 
-export function Today({ plan, now }: { plan: Plan; now: Now }) {
+interface Props { plan: Plan; changes: WeekChanges | null; now: Now; onOpen: (meal: OpenMeal) => void }
+
+export function Today({ plan, changes, now, onOpen }: Props) {
   // The sugar check is closed (null) or open with a context already chosen ('' for none)
   const [check, setCheck] = useState<string | null>(null)
   const rows = useLiveQuery(() => db.doneTicks.where('date').equals(now.date).toArray(), [now.date])
@@ -20,7 +25,7 @@ export function Today({ plan, now }: { plan: Plan; now: Now }) {
   const isDone = (key: string) => ticks.has(key)
   const toggle = (key: string) => setTick(now.date, key, ticks.has(key) ? 0 : 1)
 
-  const today = buildToday(plan, now)
+  const today = buildToday(plan, now, changes)
   const eating = eatingWindow(plan, now.minutes)
   const glasses = waterGlasses(plan)
   const drunk = ticks.get('water') ?? 0
@@ -65,7 +70,8 @@ export function Today({ plan, now }: { plan: Plan; now: Now }) {
                 onCheck={() => setCheck('Before training')} />
             : e.slot.toLowerCase() === 'gym bag'
               ? <GymBag key={e.slot} entry={e} isDone={isDone} toggle={toggle} />
-              : <Meal key={e.slot} entry={e} done={isDone(`meal:${e.slot}`)} onToggle={() => toggle(`meal:${e.slot}`)} />)}
+              : <Meal key={e.slot} entry={e} done={isDone(`meal:${e.slot}`)} onToggle={() => toggle(`meal:${e.slot}`)}
+                  onOpen={() => onOpen({ day: now.day, slot: e.slot, swapping: false })} />)}
         </section>
       ))}
 
@@ -97,33 +103,18 @@ function Medicine({ medicine: m, taken, onToggle }: { medicine: Row<'Medications
   )
 }
 
-function ItemText({ item: i }: { item: Row<'MealItems'> }) {
-  return (
-    <span>
-      {i.Item}
-      {i.State && <span className="muted"> ({i.State})</span>}
-      {i.ComesFrom === 'Sunday prep' && <span className="tag">from Sunday prep</span>}
-      {i.ComesFrom === 'Freezer' && <span className="tag">from the freezer</span>}
-      {i.Estimate && <span className="tag faint">estimate</span>}
-      {i.Note && <span className="small block">{i.Note}</span>}
-    </span>
-  )
-}
-
-const Notes = ({ entry }: { entry: MealEntry }) => (
-  <>{[...new Set([entry.note, entry.meal.Notes])].filter(Boolean).map((n) => <p className="small" key={n}>{n}</p>)}</>
-)
-
-function Meal({ entry, done, onToggle }: { entry: MealEntry; done: boolean; onToggle: () => void }) {
+function Meal({ entry, done, onToggle, onOpen }: {
+  entry: MealEntry; done: boolean; onToggle: () => void; onOpen: () => void
+}) {
   const { slot, meal, items } = entry
   return (
     <article className={done ? 'card done' : 'card'}>
       <div className="row">
-        <div>
-          <p className="slot-name">{slot}</p>
-          <h3>{meal.Meal}</h3>
+        <button className="meal-name" onClick={onOpen}>
+          <span className="slot-name">{slot}{entry.changed && ', swapped this week'}</span>
+          <h3>{meal.Meal} <span aria-hidden="true">›</span></h3>
           {meal.Optional && <span className="tag">{meal.Optional}</span>}
-        </div>
+        </button>
         <Tick label="Done" name={meal.Meal} done={done} onToggle={onToggle} />
       </div>
       {!done && (
@@ -133,7 +124,7 @@ function Meal({ entry, done, onToggle }: { entry: MealEntry; done: boolean; onTo
               <li key={i.Line}><b>{amount(i.WeighOut, i.Unit)}</b><ItemText item={i} /></li>
             ))}
           </ul>
-          <Notes entry={entry} />
+          <Notes notes={[entry.note, meal.Notes]} />
         </>
       )}
     </article>
@@ -146,7 +137,7 @@ function GymBag({ entry, isDone, toggle }: {
   return (
     <article className="card">
       <h3>{entry.meal.Meal}</h3>
-      <Notes entry={entry} />
+      <Notes notes={[entry.note, entry.meal.Notes]} />
       <ul className="checks">
         {entry.items.map((i) => (
           <li key={i.Line}>

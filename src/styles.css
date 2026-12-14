@@ -115,3 +115,35 @@ legend { font-weight: 600; }
 .reading { font-size: 2.2rem; font-weight: 700; }
 .reading small { font-size: 1rem; font-weight: 400; }
 .action { border-left: 4px solid var(--green); padding-left: 12px; margin-top: 12px; }
+
+[hidden] { display: none !important; }
+.back { justify-self: start; }
+.meal-name { flex: 1; min-width: 0; border: 0; padding: 0; background: none; text-align: left; }
+.meal-name .slot-name { display: block; }
+.group { color: var(--green); font-size: 0.95rem; padding: 6px 0; }
+dl { margin: 0; display: grid; gap: 6px; }
+dl > div { display: grid; grid-template-columns: 5.2rem minmax(0, 1fr); gap: 10px; }
+dt { color: var(--muted); }
+dd { margin: 0; font-weight: 600; }
+.options { display: grid; gap: 8px; }
+.options button { text-align: left; padding: 10px 14px; }
+.options .tag, .open .tag { margin-left: 6px; }
+details.card { display: block; }
+details > * + * { margin-top: 10px; }
+summary { font-weight: 600; min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+summary::after { content: '+'; margin-left: auto; padding-left: 12px; font-size: 1.4rem; }
+[open] > summary::after { content: '–'; }
+.method { padding-left: 1.5rem; margin-bottom: 0; }
+.method li { padding: 5px 0; }
+.source { display: flex; align-items: center; min-height: 44px; color: var(--green); font-weight: 600; }
+.switch { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 48px; }
+.switch input { appearance: none; width: 56px; height: 32px; border-radius: 99px; background: var(--muted); position: relative; cursor: pointer; }
+.switch input::before { content: ''; position: absolute; width: 24px; height: 24px; top: 4px; left: 4px; border-radius: 50%; background: var(--card); transition: left 0.15s; }
+.switch input:checked { background: var(--green); }
+.switch input:checked::before { left: 28px; }
+.jump { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.jump button { padding: 0; font-size: 0.9rem; }
+.jump .now { border: 2px solid var(--green); font-weight: 700; }
+.day { scroll-margin-top: calc(72px + env(safe-area-inset-top)); }
+.week-row { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); padding: 4px 0; }
+.week-row .open { flex: 1; min-width: 0; border: 0; padding: 6px 0; background: none; text-align: left; display: grid; }
