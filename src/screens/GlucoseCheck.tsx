@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react'
-import { db } from '../db.ts'
+import { db, startRecheck } from '../db.ts'
 import type { Plan, Row } from '../plan/schema.ts'
-import { CONTEXTS, glucoseRules, parseReading } from '../lib/glucose.ts'
+import { CONTEXTS, glucoseRules, lowPattern, parseReading, recheckMinutes } from '../lib/glucose.ts'
+import { unlockSound } from '../lib/sound.ts'
 import { localNow, toClock } from '../lib/time.ts'
 import { Disclaimer, Sheet } from './Sheet.tsx'
 
@@ -11,7 +12,8 @@ export function GlucoseCheck({ plan, context: first, onClose }: Props) {
   const [context, setContext] = useState(first)
   const [text, setText] = useState('')
   const [error, setError] = useState('')
-  const [result, setResult] = useState<{ value: number; context: string; rules: Row<'GlucoseRules'>[] } | null>(null)
+  const [pattern, setPattern] = useState<Row<'GlucoseRules'> | null>(null)
+  const [result, setResult] = useState<{ value: number; context: string; rules: Row<'GlucoseRules'>[]; recheck: string | null } | null>(null)
 
   async function save(e: FormEvent) {
     e.preventDefault()
@@ -26,14 +28,21 @@ export function GlucoseCheck({ plan, context: first, onClose }: Props) {
     }
     setError('')
     // Show the action first: it must appear even if saving fails.
-    setResult({ value, context, rules: glucoseRules(plan, value, context) })
+    const rules = glucoseRules(plan, value, context)
+    const minutes = recheckMinutes(rules, value, context)
     const now = localNow()
+    setResult({ value, context, rules, recheck: minutes ? toClock(localNow(new Date(Date.now() + minutes * 60_000)).minutes) : null })
+    unlockSound()
     try {
       await db.log.add({
         date: now.date, time: toClock(now.minutes), type: 'Glucose', value, unit: 'mmol/L', context, note: '',
       })
+      // A new reading answers any earlier recheck, and may start the next one.
+      if (minutes) await startRecheck(minutes, context)
+      else await db.timers.delete('recheck')
+      setPattern(lowPattern(plan, await db.log.where('type').equals('Glucose').toArray(), now))
     } catch {
-      setError('This reading could not be saved on this device.')
+      setError('This reading could not be saved on this device, so the recheck timer may not be running.')
     }
   }
 
@@ -45,6 +54,10 @@ export function GlucoseCheck({ plan, context: first, onClose }: Props) {
           {result.rules.map((r) => (
             <div className="action" key={r.RuleID}><strong>{r.Check}</strong><p>{r.Action}</p></div>
           ))}
+          {result.recheck && !error && (
+            <p><b>Recheck at {result.recheck}.</b> <span className="small">The timer is running. It only makes a sound while the app is open.</span></p>
+          )}
+          {pattern && <LowPattern rule={pattern} />}
           {result.rules.length === 0 && <p>Your plan has no action for this reading.</p>}
         </div>
       ) : (
@@ -68,3 +81,8 @@ export function GlucoseCheck({ plan, context: first, onClose }: Props) {
     </Sheet>
   )
 }
+
+/** Shown when there were several low readings in the last 7 days. The words come from the workbook. */
+export const LowPattern = ({ rule }: { rule: Row<'GlucoseRules'> }) => (
+  <div className="alert" role="alert"><strong>{rule.Check}</strong><p>{rule.Action}</p></div>
+)

@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 
 // Must match the GitHub repository name, because GitHub Pages serves the app from /<repo-name>/.
-const base = '/training-plan/'
+const base = '/meal-plan-app/'
 
 export default defineConfig({
   base,

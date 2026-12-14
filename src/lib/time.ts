@@ -28,6 +28,10 @@ export function longDate(date: string): string {
     .format(new Date(`${date}T00:00:00Z`))
 }
 
+/** For example "14 Dec" */
+export const shortDate = (date: string) =>
+  new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short' }).format(new Date(`${date}T00:00:00Z`))
+
 /** "9:30" or "09:30" to minutes since midnight, or null when it is not a clock time. */
 export function toMinutes(time: string | null | undefined): number | null {
   const m = /^(\d{1,2}):(\d{2})$/.exec(time?.trim() ?? '')

@@ -2,8 +2,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from './db.ts'
 import { localNow } from './lib/time.ts'
+import { withPhoneSettings } from './lib/training.ts'
 import { isoWeek } from './lib/week.ts'
+import { GlucoseCheck } from './screens/GlucoseCheck.tsx'
+import { Log } from './screens/Log.tsx'
 import { HypoHelp } from './screens/HypoHelp.tsx'
+import { TimerBar } from './screens/Interval.tsx'
 import { LoadPlan } from './screens/LoadPlan.tsx'
 import { MealDetail, type OpenMeal } from './screens/MealDetail.tsx'
 import { Prep } from './screens/Prep.tsx'
@@ -11,6 +15,7 @@ import { Settings } from './screens/Settings.tsx'
 import { Shop } from './screens/Shop.tsx'
 import { Swaps } from './screens/Swaps.tsx'
 import { Today } from './screens/Today.tsx'
+import { Train } from './screens/Train.tsx'
 import { Week } from './screens/Week.tsx'
 
 const TABS = ['Today', 'Week', 'Shop', 'Train', 'Log'] as const
@@ -82,10 +87,15 @@ function usePage() {
 export function App() {
   const [screen, setScreen] = useState<Screen>('Today')
   const [hypo, setHypo] = useState(false)
+  // The sugar check is closed (null) or open with a context already chosen ('' for none)
+  const [check, setCheck] = useState<string | null>(null)
   const now = useNow()
   const week = isoWeek(now.date)
   // undefined while the database opens, null when no plan has been loaded yet
-  const stored = useLiveQuery(async () => (await db.plan.get('current')) ?? null)
+  const stored = useLiveQuery(async () => {
+    const [saved, prefs] = await Promise.all([db.plan.get('current'), db.prefs.get('prefs')])
+    return saved ? { ...saved, plan: withPhoneSettings(saved.plan, prefs), workbook: saved.plan, prefs } : null
+  })
   const changes = useLiveQuery(async () => (await db.weekOverrides.get(week)) ?? null, [week])
   const { open, openPage, closePage } = usePage()
   const back = () => history.back()
@@ -114,7 +124,7 @@ export function App() {
       {/* Stays in place behind an open meal, so going back is instant. */}
       <main hidden={open !== null}>
         {stored === undefined || changes === undefined ? null
-          : screen === 'Settings' ? <Settings stored={stored} />
+          : screen === 'Settings' ? <Settings stored={stored} today={now.date} />
           : !stored ? (
             <section className="card">
               <h2>Welcome</h2>
@@ -122,13 +132,19 @@ export function App() {
               <LoadPlan hasPlan={false} />
             </section>
           )
-          : screen === 'Today' ? <Today plan={stored.plan} changes={changes} now={now} onOpen={openPage} onPrep={() => openPage('prep')} />
+          : screen === 'Today' ? <Today plan={stored.plan} changes={changes} now={now} onOpen={openPage} onPrep={() => openPage('prep')}
+              onCheck={setCheck} onTrain={() => go('Train')} />
           : screen === 'Week' ? <Week plan={stored.plan} changes={changes} week={week} date={now.date} onOpen={openPage}
               onPrep={() => openPage('prep')} onSwaps={() => openPage('swaps')} />
           : screen === 'Shop' ? <Shop plan={stored.plan} date={now.date} />
-          : <p className="card">The {screen} screen comes in a later step.</p>}
+          : screen === 'Train' ? <Train plan={stored.plan} now={now} onCheck={setCheck} />
+          : <Log plan={stored.plan} today={now.date} onCheck={setCheck} />}
       </main>
 
+      {stored && (
+        <TimerBar date={now.date} onTrain={screen === 'Train' && !open} openTrain={() => go('Train')}
+          onCheck={(context) => setCheck(context)} />
+      )}
       <nav className="tabs">
         {TABS.map((tab) => (
           <button key={tab} aria-current={screen === tab ? 'page' : undefined} onClick={() => go(tab)}>
@@ -138,7 +154,9 @@ export function App() {
         ))}
       </nav>
 
-      {hypo && <HypoHelp plan={stored?.plan ?? null} onClose={() => setHypo(false)} />}
+      {hypo && <HypoHelp plan={stored?.plan ?? null} onClose={() => setHypo(false)}
+        onCheck={() => { setHypo(false); setCheck('') }} />}
+      {check !== null && stored && <GlucoseCheck plan={stored.plan} context={check} onClose={() => setCheck(null)} />}
     </>
   )
 }

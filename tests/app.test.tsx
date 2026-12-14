@@ -19,7 +19,8 @@ beforeAll(() => {
   window.scrollTo = (() => Promise.resolve()) as unknown as typeof window.scrollTo
 })
 beforeEach(() => Promise.all([db.plan.clear(), db.doneTicks.clear(), db.log.clear(), db.weekOverrides.clear(),
-  db.shopping.clear(), db.ownItems.clear(), db.freezer.clear(), db.swapMatches.clear()]))
+  db.shopping.clear(), db.ownItems.clear(), db.freezer.clear(), db.swapMatches.clear(),
+  db.timers.clear(), db.prefs.clear(), db.roundTimes.clear()]))
 afterEach(cleanup)
 
 it('keeps the last good plan when a new file has problems', async () => {
@@ -57,7 +58,7 @@ it('saves a reading and shows the matching action', async () => {
   screen.getByText('Choose when you took this reading')
   fireEvent.click(screen.getByLabelText('Before bed'))
   fireEvent.click(screen.getByText('Save and show what to do'))
-  await screen.findByText('Sample action: under 4.0 at any time.')
+  await screen.findByText(/^Sample action: under 4.0 at any time/)
   await waitFor(async () =>
     expect(await db.log.toArray()).toMatchObject([{ value: 3.8, context: 'Before bed', type: 'Glucose' }]))
 })
@@ -205,4 +206,100 @@ it('asks which food it is when the list has no match, and remembers the answer',
   await waitFor(async () => expect(await db.swapMatches.toArray()).toEqual([{ foodId: 'BEANS', food: 'Eggs' }]))
   fireEvent.change(await screen.findByLabelText('Portion'), { target: { value: '0' } })
   await screen.findByText('55 g')
+})
+
+async function openTrain(day: string) {
+  await importPlan(asFile(sampleBytes()))
+  render(<App />)
+  await screen.findByText('Sample tablet')
+  fireEvent.click(screen.getByRole('button', { name: 'Train' }))
+  fireEvent.click(await screen.findByRole('button', { name: day }))
+}
+
+it('runs the circuit timer, and shows it on the other screens', async () => {
+  await openTrain('Tue')
+  screen.getByText('Sample move B1')
+  fireEvent.click(await screen.findByText('Change the times'))
+  fireEvent.click(screen.getByRole('button', { name: 'More Rounds' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Start the timer' }))
+  await screen.findByText('Get ready')
+  fireEvent.click(screen.getByRole('button', { name: 'Skip the rest' }))
+  await screen.findByText('Work')
+  // A sugar recheck pauses the circuit.
+  fireEvent.click(screen.getByRole('button', { name: 'Hypo help' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Start the 15-minute recheck timer' }))
+  await screen.findByRole('button', { name: 'Carry on' })
+  fireEvent.click(screen.getByRole('button', { name: 'Shop' }))
+  fireEvent.click(await screen.findByRole('button', { name: /Timer paused/ }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Tue' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Stop' }))
+  await screen.findByRole('button', { name: 'Start the timer' })
+})
+
+it('keeps a start date on the phone', async () => {
+  await openTrain('Mon')
+  fireEvent.click(await screen.findByRole('button', { name: 'Change start date' }))
+  fireEvent.change(screen.getByLabelText(/first session of week 1/), { target: { value: '2020-01-01' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save start date' }))
+  await screen.findByText('Re-test, then start a new block from week 4')
+  expect(await db.prefs.get('prefs')).toMatchObject({ blockStart: '2020-01-01' })
+})
+
+it('starts a recheck after a low reading before training, and stops it after a good one', async () => {
+  await importPlan(asFile(sampleBytes()))
+  render(<App />)
+  const log = async (value: string) => {
+    fireEvent.change(await screen.findByLabelText('Reading in mmol/L'), { target: { value } })
+    fireEvent.click(screen.getByLabelText('Before training'))
+    fireEvent.click(screen.getByText('Save and show what to do'))
+  }
+  fireEvent.click(await screen.findByRole('button', { name: 'Log sugar' }))
+  await log('5.5')
+  await screen.findByText(/Recheck at/)
+  await waitFor(async () => expect(await db.timers.get('recheck')).toMatchObject({ context: 'Before training' }))
+  fireEvent(screen.getByRole('dialog'), new Event('close'))
+  fireEvent.click(await screen.findByRole('button', { name: 'Check now' }))
+  await log('7')
+  await waitFor(async () => expect(await db.timers.count()).toBe(0))
+})
+
+it('warns after two low readings, and starts the timer from Hypo help', async () => {
+  await importPlan(asFile(sampleBytes()))
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Johannesburg' }).format(new Date())
+  const low = { date: today, time: '00:00', type: 'Glucose', value: 3.5, unit: 'mmol/L', context: 'On waking', note: '' }
+  await db.log.bulkAdd([low, low])
+  render(<App />)
+  await screen.findByText('Sample action: repeated low readings.')
+  fireEvent.click(screen.getByRole('button', { name: 'Hypo help' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Start the 15-minute recheck timer' }))
+  await screen.findByText(/Recheck your sugar in/)
+})
+
+it('logs a weight, charts two of them, and undoes a delete', async () => {
+  await importPlan(asFile(sampleBytes()))
+  render(<App />)
+  await screen.findByText('Sample tablet')
+  fireEvent.click(screen.getByRole('button', { name: 'Log' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Add weight, waist or a re-test' }))
+  for (const value of ['101,5', '100.9']) {
+    fireEvent.change(screen.getByLabelText('Result (kg)'), { target: { value } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await within(screen.getByRole('region', { name: 'Readings' })).findByText(`${value.replace(',', '.')} kg`)
+  }
+  await screen.findByRole('img', { name: /^Weight in kg. 2 points/ })
+  fireEvent.click(screen.getByRole('button', { name: /^Delete 100.9 kg/ }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Undo' }))
+  await waitFor(async () => expect(await db.log.count()).toBe(2))
+})
+
+it('moves the training time on the phone, goes back to the workbook, and lists the medicines', async () => {
+  await importPlan(asFile(sampleBytes()))
+  render(<App />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Settings' }))
+  fireEvent.change(await screen.findByLabelText('Training starts at'), { target: { value: '19:00' } })
+  await screen.findByText(/outside your eating window/)
+  screen.getByText(/Saturday starts at 18:45/)
+  screen.getByText('Sample weekday capsule')
+  fireEvent.click(screen.getByRole('button', { name: /workbook’s settings/ }))
+  await screen.findByText(/Saturday starts at 13:45/)
 })

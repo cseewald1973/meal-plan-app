@@ -162,10 +162,10 @@ sheet('Medications', ['MedID', 'Medicine', 'Dose', 'Time', 'TakeWith', 'Days', '
 ])
 
 sheet('GlucoseRules', ['RuleID', 'Check', 'FromMmol', 'BelowMmol', 'Action', 'Source'], [
-  ['BT1', 'Before training', 0, 6, 'Sample action: under 6.0 before training.', 'Sample'],
+  ['BT1', 'Before training', 0, 6, 'Sample action: under 6.0 before training. Wait 15 minutes and recheck.', 'Sample'],
   ['BT2', 'Before training', 6, 14, 'Sample action: 6.0 to 13.9 before training.', 'Sample'],
   ['BT3', 'Before training', 14, 99, 'Sample action: 14.0 or more before training.', 'Sample'],
-  ['ANY1', 'Any time', 0, 4, 'Sample action: under 4.0 at any time.', 'Sample'],
+  ['ANY1', 'Any time', 0, 4, 'Sample action: under 4.0 at any time. Rest 15 minutes and recheck.', 'Sample'],
   ['WAKE1', 'On waking', 0, 5, 'Sample action: under 5.0 on waking.', 'Sample'],
   ['DRIVE1', 'Before driving', 0, 5, 'Sample action: under 5.0 before driving.', 'Sample'],
   ['WEEK1', 'Pattern: 2 or more readings under 4.0 in 7 days', _, _, 'Sample action: repeated low readings.', 'Sample'],
@@ -198,10 +198,13 @@ sheet('TrainingWeek', ['Day', 'DayOrder', 'SessionID', 'Session', 'Covers', 'Min
     : [d, i + 1, 'WALK', 'Rest day', 'Sample easy walk', '20-30']
 }))
 sheet('Sessions', ['SessionID', 'Format', 'Finisher'],
-  ['A', 'B', 'C', 'D'].map((id) => [id, `Sample format for session ${id}`, 'Sample finisher']))
+  ['A', 'B', 'C', 'D'].map((id) => [id, {
+    B: 'Sample circuit against the clock. Rest 60 seconds after each round.',
+    D: 'Sample circuit by reps, with 10-20 seconds between moves and 1 minute between rounds.',
+  }[id] ?? `Sample format for session ${id}`, 'Sample finisher']))
 sheet('Moves', ['SessionID', 'Order', 'Move', 'Prescription', 'Rest', 'Easier', 'Harder', 'FormTip'],
   ['A', 'B', 'C', 'D'].flatMap((id) => [1, 2, 3].map((n) =>
-    [id, n, `Sample move ${id}${n}`, '10 reps', n === 1 ? '60 s' : _, 'Sample easier option', 'Sample harder option', n === 1 ? 'Sample form tip' : _])))
+    [id, n, `Sample move ${id}${n}`, id === 'B' ? 'Timed station' : id === 'D' ? '8-10 per round' : '2-3 x 8-10', n === 1 ? '60 s' : _, 'Sample easier option', 'Sample harder option', n === 1 ? 'Sample form tip' : _])))
 sheet('TrainingWeeks', ['Week', 'MonThu', 'TueCircuit', 'SatCircuit', 'RestDayWalk'],
   [1, 2, 3, 4, 5, 6, 7, 8].map((w) => [w, `${w < 4 ? 2 : 3} sets`, `20 s on, 40 s off, ${w < 4 ? 2 : 3} rounds`, `${w < 4 ? 2 : 3} rounds`, `${15 + w} min`]))
 sheet('WarmUpCoolDown', ['Part', 'Order', 'Step'], [

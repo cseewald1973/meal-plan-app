@@ -35,7 +35,8 @@ export function blockWeek(start: string | null, date: string): BlockWeek | null 
   return { week: Math.min(8, Math.max(1, week)), finished: week > 8 }
 }
 
-const WEEK_COLUMN: Partial<Record<Day, 'MonThu' | 'TueCircuit' | 'SatCircuit'>> = {
+/** The TrainingWeeks column for each training day */
+export const WEEK_COLUMN: Partial<Record<Day, 'MonThu' | 'TueCircuit' | 'SatCircuit'>> = {
   Mon: 'MonThu', Thu: 'MonThu', Tue: 'TueCircuit', Sat: 'SatCircuit',
 }
 

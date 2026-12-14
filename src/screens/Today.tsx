@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, setMealDone, setTick } from '../db.ts'
 import type { Plan, Row } from '../plan/schema.ts'
@@ -6,22 +5,26 @@ import { longDate, toClock, type Now } from '../lib/time.ts'
 import {
   amount, buildToday, eatingWindow, WATER_ML, waterGlasses, type MealEntry, type SessionEntry,
 } from '../lib/today.ts'
+import { lowPattern } from '../lib/glucose.ts'
 import { prepTasks } from '../lib/prep.ts'
-import type { WeekChanges } from '../lib/week.ts'
-import { GlucoseCheck } from './GlucoseCheck.tsx'
+import { addDays, type WeekChanges } from '../lib/week.ts'
+import { LowPattern } from './GlucoseCheck.tsx'
 import type { OpenMeal } from './MealDetail.tsx'
 import { ItemText, Notes } from './parts.tsx'
 
-interface Props { plan: Plan; changes: WeekChanges | null; now: Now; onOpen: (meal: OpenMeal) => void; onPrep: () => void }
+interface Props {
+  plan: Plan; changes: WeekChanges | null; now: Now; onOpen: (meal: OpenMeal) => void; onPrep: () => void
+  onCheck: (context: string) => void; onTrain: () => void
+}
 
-export function Today({ plan, changes, now, onOpen, onPrep }: Props) {
-  // The sugar check is closed (null) or open with a context already chosen ('' for none)
-  const [check, setCheck] = useState<string | null>(null)
+export function Today({ plan, changes, now, onOpen, onPrep, onCheck, onTrain }: Props) {
   const rows = useLiveQuery(() => db.doneTicks.where('date').equals(now.date).toArray(), [now.date])
   const last = useLiveQuery(
     async () => (await db.log.where('date').equals(now.date).toArray()).filter((e) => e.type === 'Glucose').at(-1),
     [now.date],
   )
+  const low = useLiveQuery(async () => db.log.where('date').aboveOrEqual(addDays(now.date, -7)).toArray(), [now.date])
+  const pattern = lowPattern(plan, low ?? [], now)
   const ticks = new Map(rows?.map((t) => [t.key, t.value]))
   const isDone = (key: string) => ticks.has(key)
   const toggle = (key: string) => setTick(now.date, key, ticks.has(key) ? 0 : 1)
@@ -34,6 +37,7 @@ export function Today({ plan, changes, now, onOpen, onPrep }: Props) {
 
   return (
     <>
+      {pattern && <LowPattern rule={pattern} />}
       <section className="card">
         <div className="row">
           <h2>{longDate(now.date)}</h2>
@@ -57,7 +61,7 @@ export function Today({ plan, changes, now, onOpen, onPrep }: Props) {
       </section>
 
       <section className="card">
-        <button className="wide" onClick={() => setCheck('')}>Log sugar</button>
+        <button className="wide" onClick={() => onCheck('')}>Log sugar</button>
         {last && <p className="small">Last today: {last.value.toFixed(1)} mmol/L at {last.time}, {last.context.toLowerCase()}</p>}
       </section>
 
@@ -79,7 +83,7 @@ export function Today({ plan, changes, now, onOpen, onPrep }: Props) {
           ))}
           {entries.map((e) => e.kind === 'session'
             ? <Session key="session" entry={e} done={isDone('session')} onToggle={() => toggle('session')}
-                onCheck={() => setCheck('Before training')} />
+                onCheck={() => onCheck('Before training')} onTrain={onTrain} />
             : e.slot.toLowerCase() === 'gym bag'
               ? <GymBag key={e.slot} entry={e} isDone={isDone} toggle={toggle} />
               : <Meal key={e.slot} entry={e} done={isDone(`meal:${e.slot}`)} onToggle={() => setMealDone(plan, now.date, e.slot, e.meal.MealID, !isDone(`meal:${e.slot}`))}
@@ -87,12 +91,11 @@ export function Today({ plan, changes, now, onOpen, onPrep }: Props) {
         </section>
       ))}
 
-      {check !== null && <GlucoseCheck plan={plan} context={check} onClose={() => setCheck(null)} />}
     </>
   )
 }
 
-function Tick({ label, name, done, onToggle }: { label: string; name: string; done: boolean; onToggle: () => void }) {
+export function Tick({ label, name, done, onToggle }: { label: string; name: string; done: boolean; onToggle: () => void }) {
   return (
     <button className="tick" aria-pressed={done} aria-label={`${label}: ${name}`} onClick={onToggle}>
       <span aria-hidden="true">{done ? '✓' : ''}</span>{label}
@@ -170,8 +173,8 @@ function GymBag({ entry, isDone, toggle }: {
   )
 }
 
-function Session({ entry: e, done, onToggle, onCheck }: {
-  entry: SessionEntry; done: boolean; onToggle: () => void; onCheck: () => void
+function Session({ entry: e, done, onToggle, onCheck, onTrain }: {
+  entry: SessionEntry; done: boolean; onToggle: () => void; onCheck: () => void; onTrain: () => void
 }) {
   return (
     <article className={done ? 'card done' : 'card session'}>
@@ -187,8 +190,9 @@ function Session({ entry: e, done, onToggle, onCheck }: {
           <p>{e.session.Covers}{e.session.Minutes && <span className="muted"> · {e.session.Minutes} min</span>}</p>
           {e.week?.finished ? <p>Re-test, then start a new block from week 4</p>
             : e.week ? <p><b>Week {e.week.week}:</b> {e.target}</p>
-            : <p className="small">Fill in TrainingBlockStart on the workbook’s Settings sheet to see your week number.</p>}
+            : <p className="small">Set your start date on the Train screen to see your week number.</p>}
           {e.training && <button className="wide primary" onClick={onCheck}>Check sugar before training</button>}
+          <button className="wide" onClick={onTrain}>Open the session</button>
         </>
       )}
       {e.supperRule && <p className="small">{e.supperRule}</p>}

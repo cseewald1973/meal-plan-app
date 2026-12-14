@@ -3,9 +3,9 @@ import { changeFreezer, changeWeek, db, setFrozen, setTick } from '../db.ts'
 import type { Plan, Row } from '../plan/schema.ts'
 import { longDate, type Day } from '../lib/time.ts'
 import { amount } from '../lib/today.ts'
-import { freezerRecipes, prepTasks, rulesAbout, type PrepTask } from '../lib/prep.ts'
+import { freezerRecipes, prepTasks, type PrepTask } from '../lib/prep.ts'
 import { methodSteps, weekDates, type WeekChanges } from '../lib/week.ts'
-import { Notes } from './parts.tsx'
+import { Notes, RuleCards, Stepper } from './parts.tsx'
 
 interface Props { plan: Plan; changes: WeekChanges | null; week: string; date: string; onBack: () => void }
 
@@ -127,16 +127,6 @@ function makes(r: Row<'Recipes'>, batches: number) {
   return r.PortionSize && r.PortionUnit !== 'portion' ? `${n} x ${amount(r.PortionSize, r.PortionUnit)}` : portionsText(n)
 }
 
-function Stepper({ label, value, onChange }: { label: string; value: number; onChange: (by: number) => void }) {
-  return (
-    <div className="stepper" role="group" aria-label={label}>
-      <button aria-label={`Fewer ${label}`} disabled={value <= 0} onClick={() => onChange(-Math.min(1, value))}>–</button>
-      <output>{value}</output>
-      <button aria-label={`More ${label}`} onClick={() => onChange(1)}>+</button>
-    </div>
-  )
-}
-
 function Stock({ recipe: r, portions }: { recipe: Row<'Recipes'>; portions: number }) {
   return (
     <li className="shop-line stock">
@@ -157,13 +147,4 @@ function Stock({ recipe: r, portions }: { recipe: Row<'Recipes'>; portions: numb
       )}
     </li>
   )
-}
-
-function RuleCards({ plan, word }: { plan: Plan; word: RegExp }) {
-  return rulesAbout(plan, word).map(({ category, rules }) => (
-    <details key={category} className="card">
-      <summary>{category} rules</summary>
-      <ul className="steps">{rules.map((r) => <li key={r}>{r}</li>)}</ul>
-    </details>
-  ))
 }

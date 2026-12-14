@@ -1,6 +1,7 @@
 import Dexie, { type EntityTable, type Table } from 'dexie'
 import type { Plan } from './plan/schema.ts'
 import { freezerUse } from './lib/prep.ts'
+import { pause, type IntervalTimer } from './lib/interval.ts'
 import { emptyShopping, type OwnItem, type ShoppingState } from './lib/shopping.ts'
 import { slotKey, type WeekChanges } from './lib/week.ts'
 
@@ -30,6 +31,27 @@ export interface SwapMatch {
   food: string
 }
 
+/** The sugar recheck timer. `context` is when the first reading was taken, or '' when it isn't known. */
+export interface RecheckTimer {
+  id: 'recheck'
+  dueAt: number
+  context: string
+}
+
+/** Settings kept on this phone, which win over the workbook's */
+export interface Prefs {
+  id: 'prefs'
+  blockStart?: string
+  trainingStart?: string
+}
+
+/** How long each round of a circuit took, in milliseconds */
+export interface RoundTimes {
+  date: string
+  sessionId: string
+  times: number[]
+}
+
 /** Same columns as the workbook's Log sheet. */
 export interface LogEntry {
   id: number
@@ -51,6 +73,9 @@ export const db = new Dexie('meal-plan') as Dexie & {
   ownItems: EntityTable<OwnItem, 'id'>
   freezer: EntityTable<FreezerStock, 'recipeId'>
   swapMatches: EntityTable<SwapMatch, 'foodId'>
+  timers: Table<RecheckTimer | IntervalTimer, string>
+  prefs: EntityTable<Prefs, 'id'>
+  roundTimes: Table<RoundTimes, [string, string]>
 }
 
 db.version(1).stores({
@@ -62,6 +87,7 @@ db.version(1).stores({
 db.version(2).stores({ weekOverrides: 'week' })
 db.version(3).stores({ shopping: 'week', ownItems: '++id' })
 db.version(4).stores({ freezer: 'recipeId', swapMatches: 'foodId' })
+db.version(5).stores({ timers: 'id', prefs: 'id', roundTimes: '[sessionId+date]' })
 
 /** Changes one week's swaps or budget switch, starting from no changes. */
 export const changeWeek = (week: string, change: (w: WeekChanges) => void) =>
@@ -89,6 +115,35 @@ export const changeShopping = (week: string, change: (s: ShoppingState) => void)
 export async function setTick(date: string, key: string, value: number) {
   if (value > 0) await db.doneTicks.put({ date, key, value })
   else await db.doneTicks.delete([date, key])
+}
+
+/** Changes some of the settings kept on this phone. `undefined` goes back to the workbook's. */
+export const setPrefs = (change: Omit<Prefs, 'id'>) =>
+  db.transaction('rw', db.prefs, async () => {
+    await db.prefs.put({ ...(await db.prefs.get('prefs')), ...change, id: 'prefs' })
+  })
+
+export const getRecheck = async () => (await db.timers.get('recheck')) as RecheckTimer | undefined
+export const getInterval = async () => (await db.timers.get('interval')) as IntervalTimer | undefined
+
+/** Changes the running interval timer, and keeps the round times of a circuit done by reps. */
+export const changeInterval = (change: (t: IntervalTimer) => IntervalTimer) =>
+  db.transaction('rw', db.timers, db.roundTimes, async () => {
+    const before = await getInterval()
+    if (!before) return
+    const t = change(before)
+    await db.timers.put(t)
+    const byReps = t.steps.some((s) => s.kind === 'work' && s.seconds === null)
+    if (byReps && t.times.length > before.times.length) {
+      await db.roundTimes.put({ date: t.date, sessionId: t.sessionId, times: t.times })
+    }
+  })
+
+/** Starts the sugar recheck, and pauses a running circuit: the sugar comes first. */
+export async function startRecheck(minutes: number, context: string) {
+  const now = Date.now()
+  await db.timers.put({ id: 'recheck', dueAt: now + minutes * 60_000, context })
+  await changeInterval((t) => pause(t, now))
 }
 
 /** Adds portions to the freezer, or takes them out. It never goes below 0, and returns the real change. */
